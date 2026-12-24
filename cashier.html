@@ -179,7 +179,7 @@
       <div class="bg-stone-50 rounded-2xl p-3 border border-stone-200">
         <div class="flex items-center justify-between mb-2">
           <span class="text-[10px] uppercase tracking-[0.2em] text-stone-500 font-bold">Menu Catalog</span>
-          <span class="text-[10px] font-bold text-paduaBrown">Select item</span>
+          <span class="text-[10px] font-bold text-paduaBrown">Choose an item</span>
         </div>
         <div class="relative">
           <input
@@ -218,7 +218,7 @@
 
       <div class="bg-stone-50 rounded-2xl p-3 border border-stone-200 text-center">
         <div class="flex items-center justify-between text-xs text-stone-500 px-1 mb-2 gap-3">
-          <span id="productLabel" class="inline-flex max-w-[58%] items-center rounded-xl border border-blue-200 bg-blue-100 px-3 py-2 text-left text-[13px] font-bold text-blue-800 shadow-sm truncate">Item: None</span>
+          <span id="productLabel" class="inline-flex max-w-[58%] items-center rounded-xl border border-blue-200 bg-blue-100 px-3 py-2 text-left text-[13px] font-bold text-blue-800 shadow-sm truncate">No item selected</span>
           <div class="qty-box ml-auto flex min-w-[150px] items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-2 py-1.5 shadow-sm">
             <span class="text-[10px] font-semibold tracking-wide text-stone-600 uppercase">Qty</span>
             <div class="flex items-center gap-1.5">
@@ -332,7 +332,7 @@
           <div class="text-[10px] uppercase tracking-[0.2em] text-amber-700 font-bold mb-2">Register RFID Card</div>
           <div class="space-y-2">
             <input id="registerUid" type="text" data-rfid-field="true" placeholder="Tap or enter RFID UID" class="w-full text-center py-2 px-3 text-xs font-mono font-bold rounded-xl border border-amber-300 bg-white text-stone-800 focus:outline-none focus:ring-2 focus:ring-paduaYellow" autocomplete="off" />
-            <input id="registerName" type="text" placeholder="Card holder name" class="w-full text-center py-2 px-3 text-xs font-bold rounded-xl border border-stone-300 bg-white text-stone-800 focus:outline-none focus:ring-2 focus:ring-paduaYellow" autocomplete="off" />
+            <input id="registerName" type="text" placeholder="Cardholder name" class="w-full text-center py-2 px-3 text-xs font-bold rounded-xl border border-stone-300 bg-white text-stone-800 focus:outline-none focus:ring-2 focus:ring-paduaYellow" autocomplete="off" />
             <button onclick="registerCard()" class="w-full py-2.5 bg-paduaBrown hover:bg-paduaBrownDark text-paduaYellow font-bold text-xs uppercase tracking-wider rounded-xl transition cursor-pointer">
               Register Card
             </button>
@@ -689,6 +689,11 @@
       pendingDeductUid = '';
       const button = document.getElementById('confirmPaymentBtn');
       if (button) button.classList.add('hidden');
+      const feedback = document.getElementById('deductFeedback');
+      if (feedback) {
+        feedback.textContent = '';
+        feedback.className = 'mt-2 text-xs font-medium py-1.5 px-3 rounded-lg hidden';
+      }
     }
 
     function refreshDeductTotal() {
@@ -760,7 +765,7 @@
       currentProductName = 'None';
       unitPrice = 0;
       quantity = 1;
-      document.getElementById('productLabel').textContent = 'Item: None';
+      document.getElementById('productLabel').textContent = 'No item selected';
       clearPaymentConfirmation();
       renderOrderCart();
       document.getElementById('productCatalogInput').focus();
@@ -853,6 +858,7 @@
         .replace(/\bCoffee\b/gi, 'Coffee')
         .replace(/\bMeal\b/gi, 'Meal')
         .replace(/\bChips\b/gi, 'Chips')
+        .replace(/\bChis\b/gi, 'Chips')
         .replace(/\bBiscuit\b/gi, 'Biscuit')
         .replace(/\bSiomai\b/gi, 'Siomai');
 
@@ -872,7 +878,7 @@
       currentProductName = rawValue ? name : 'None';
       unitPrice = !isNaN(selectedPrice) ? selectedPrice : 0;
       quantity = Math.max(1, Math.floor(Number(document.getElementById('customPrice').value || 1)) || 1);
-      document.getElementById('productLabel').textContent = rawValue ? 'Item: ' + name : 'Item: None';
+      document.getElementById('productLabel').textContent = rawValue ? 'Item: ' + name : 'No item selected';
       document.getElementById('customPrice').value = String(quantity);
       renderOrderCart();
     }
@@ -886,7 +892,7 @@
       quantity = 1;
       cartItems = [];
       deductPrice = 0;
-      document.getElementById('productLabel').textContent = 'Item: None';
+      document.getElementById('productLabel').textContent = 'No item selected';
       document.getElementById('deductDisplay').textContent = '0.00';
       document.getElementById('customPrice').value = '1';
       renderOrderCart();
@@ -1244,7 +1250,7 @@
 
       playTone('add');
       feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-800 block';
-      feedback.textContent = `Transaction completed. Added +₱${addValue.toFixed(2)} to ${card.name}. New balance: ₱${card.balance.toFixed(2)}.`;
+      feedback.textContent = `Transaction completed. Added ₱${addValue.toFixed(2)} to ${card.name}. New balance: ₱${card.balance.toFixed(2)}.`;
       buildReceipt('add', uid, card.name, addValue, 'Balance Top-Up');
     }
 
