@@ -35,8 +35,14 @@
   </script>
 
   <style>
-    html.light body { background-color: #F5B000; }
-    html.dark body { background-color: #573B32; }
+    html.light body {
+      background-color: #f8f5ef;
+      background-image: radial-gradient(ellipse at top, #fff9e9 0%, #f8f5ef 58%, #eee7de 100%);
+    }
+    html.dark body {
+      background-color: #241b18;
+      background-image: radial-gradient(ellipse at top, #573b32 0%, #342621 55%, #241b18 100%);
+    }
     body {
       font-family: 'Plus Jakarta Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
       letter-spacing: 0.01em;
@@ -65,6 +71,17 @@
       border: 1px solid #e7e5e4;
       border-radius: 1rem;
       padding: 0.9rem;
+    }
+    .receipt-rule { border-top: 1px dashed #a8a29e; }
+    @media print {
+      @page { size: 80mm auto; margin: 5mm; }
+      body * { visibility: hidden !important; }
+      #receiptModal, #receiptModal * { visibility: visible !important; }
+      #receiptModal { display: block !important; position: absolute !important; inset: 0 !important; padding: 0 !important; background: white !important; backdrop-filter: none !important; }
+      #receiptModal > div { width: 70mm !important; max-width: none !important; margin: 0 auto !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+      #receiptModal header { display: none !important; }
+      #receiptContent { padding: 0 !important; border: 0 !important; background: white !important; }
+      .receipt-actions { display: none !important; }
     }
     .peso-sign {
       font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'Apple Symbols', sans-serif;
@@ -127,7 +144,7 @@
   </div>
 
   <!-- CENTER WHITE BOX -->
-  <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 relative border border-stone-100 flex flex-col">
+  <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl p-6 sm:p-7 relative border border-white/80 border-t-4 border-t-paduaYellow flex flex-col">
 
     <!-- HEADER -->
     <header class="text-center pb-3 border-b border-stone-100">
@@ -243,6 +260,9 @@
           autocomplete="off"
         />
         <div id="deductFeedback" class="mt-2 text-xs font-medium py-1.5 px-3 rounded-lg hidden"></div>
+        <button id="confirmPaymentBtn" type="button" onclick="confirmPayment()" class="hidden mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-white shadow-md transition hover:bg-emerald-800 active:scale-[0.99]">
+          Confirm and continue payment
+        </button>
       </div>
     </div>
 
@@ -358,22 +378,25 @@
     </div>
   </div>
 
-  <div id="receiptModal" class="fixed inset-0 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
-    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border-t-4 border-paduaYellow">
-      <div class="flex items-center justify-between pb-3 border-b border-stone-200 mb-3">
+  <div id="receiptModal" class="fixed inset-0 bg-stone-950/55 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl border-t-4 border-paduaYellow">
+      <header class="flex items-center justify-between pb-3 border-b border-stone-200 mb-3">
         <div>
           <div class="text-[10px] uppercase tracking-[0.2em] text-stone-500 font-bold">Receipt</div>
           <div class="text-sm font-black text-paduaBrown">Official Transaction</div>
         </div>
-        <button onclick="closeReceipt()" class="text-[11px] font-semibold text-stone-500 hover:text-paduaBrown cursor-pointer">Close</button>
-      </div>
+        <div class="receipt-actions flex items-center gap-2">
+          <button onclick="printReceipt()" class="rounded-lg bg-paduaBrown px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-paduaYellow hover:bg-paduaBrownDark">Print</button>
+          <button onclick="closeReceipt()" class="rounded-lg bg-stone-100 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-stone-600 hover:bg-stone-200">Close</button>
+        </div>
+      </header>
       <div id="receiptContent" class="space-y-2 text-[11px] text-stone-700"></div>
     </div>
   </div>
 
   <!-- CASHIER LOGIN MODAL -->
-  <div id="pinModal" class="fixed inset-0 bg-stone-950/75 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-center shadow-2xl border-t-4 border-paduaYellow space-y-4">
+  <div id="pinModal" class="fixed inset-0 bg-stone-950/45 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 sm:p-7 text-center shadow-2xl border-t-4 border-paduaYellow space-y-4">
       <div class="w-12 h-12 rounded-full bg-paduaBrown text-paduaYellow mx-auto flex items-center justify-center text-xl shadow-xs">
         <i class="ph-bold ph-shield-check"></i>
       </div>
@@ -619,7 +642,7 @@
       const staffBtn = document.getElementById('staffMenuBtn');
       const secDeduct = document.getElementById('sectionDeduct');
       const secAdd = document.getElementById('sectionAdd');
-      const mainCard = document.querySelector('.max-w-md.bg-white.rounded-3xl');
+      const mainCard = document.querySelector('.max-w-lg.bg-white.rounded-3xl');
 
       if (mainCard) mainCard.classList.add('hidden');
       if (staffOverlay) staffOverlay.classList.remove('hidden');
@@ -633,7 +656,7 @@
       const staffBtn = document.getElementById('staffMenuBtn');
       const secDeduct = document.getElementById('sectionDeduct');
       const secAdd = document.getElementById('sectionAdd');
-      const mainCard = document.querySelector('.max-w-md.bg-white.rounded-3xl');
+      const mainCard = document.querySelector('.max-w-lg.bg-white.rounded-3xl');
 
       if (staffOverlay) staffOverlay.classList.add('hidden');
       if (mainCard) mainCard.classList.remove('hidden');
@@ -652,8 +675,16 @@
     let currentProductName = 'None';
     let unitPrice = 0.00;
     let quantity = 1;
+    let pendingDeductUid = '';
+
+    function clearPaymentConfirmation() {
+      pendingDeductUid = '';
+      const button = document.getElementById('confirmPaymentBtn');
+      if (button) button.classList.add('hidden');
+    }
 
     function refreshDeductTotal() {
+      clearPaymentConfirmation();
       const q = Math.max(1, Math.floor(Number(document.getElementById('customPrice').value || 1)) || 1);
       quantity = q;
       deductPrice = unitPrice * quantity;
@@ -745,6 +776,7 @@
     }
 
     function applyCatalogSelection() {
+      clearPaymentConfirmation();
       const field = document.getElementById('productCatalogInput');
       if (!field) return;
 
@@ -763,6 +795,7 @@
     }
 
     function resetDeductSelection() {
+      clearPaymentConfirmation();
       const field = document.getElementById('productCatalogInput');
       if (field) field.value = '';
       currentProductName = 'None';
@@ -789,6 +822,7 @@
     }
 
     function switchMode(mode) {
+      clearPaymentConfirmation();
       currentMode = mode;
       const secDeduct = document.getElementById('sectionDeduct');
       const secAdd = document.getElementById('sectionAdd');
@@ -811,6 +845,7 @@
     }
 
     function handleCustomPrice(val) {
+      clearPaymentConfirmation();
       const num = parseFloat(val);
       if (!isNaN(num) && num > 0) {
         quantity = Math.max(1, Math.floor(num));
@@ -926,12 +961,79 @@
         'Thank you!'
       ];
 
-      document.getElementById('receiptContent').innerHTML = lines.map(line => '<div>' + line + '</div>').join('');
+      const content = document.getElementById('receiptContent');
+      content.replaceChildren();
+      lines.forEach((line, index) => {
+        const entry = document.createElement('div');
+        entry.textContent = line;
+        if (index === 0) entry.className = 'text-center text-xs font-black uppercase tracking-wide text-paduaBrown';
+        else if (index === 1) entry.className = 'text-center text-[10px] text-stone-500';
+        else if (line.startsWith('Amount:')) entry.className = 'receipt-rule mt-2 pt-3 text-right text-lg font-black text-paduaBrown';
+        else if (line === '---------------------') entry.className = 'receipt-rule my-2';
+        else entry.className = 'break-words text-[11px] text-stone-700';
+        content.append(entry);
+      });
       document.getElementById('receiptModal').classList.remove('hidden');
+    }
+
+    function printReceipt() {
+      if (document.getElementById('receiptModal').classList.contains('hidden')) return;
+      window.print();
     }
 
     function closeReceipt() {
       document.getElementById('receiptModal').classList.add('hidden');
+    }
+
+    async function preparePayment(uid) {
+      uid = normalizeUid(uid);
+      const feedback = document.getElementById('deductFeedback');
+      const button = document.getElementById('confirmPaymentBtn');
+      clearPaymentConfirmation();
+      if (!uid) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'Tap or enter an RFID card before continuing.';
+        return;
+      }
+      if (!document.getElementById('productCatalogInput').value.trim() || deductPrice <= 0) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'Select an item and quantity before continuing.';
+        return;
+      }
+
+      applyDetectedUid(uid);
+      const match = await findCardRecord(uid);
+      if (!match) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'This RFID ID is not registered. Register the card before using it.';
+        playTone('error');
+        return;
+      }
+      const balance = Number(match.card.balance ?? 0);
+      if (!Number.isFinite(balance)) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'This card has an invalid stored balance.';
+        return;
+      }
+      if (balance < deductPrice) {
+        const shortBy = Math.round((deductPrice - balance) * 100) / 100;
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = `${match.card.name || 'Cardholder'} is short by ₱${shortBy.toFixed(2)}. Balance: ₱${balance.toFixed(2)}; total: ₱${deductPrice.toFixed(2)}.`;
+        playTone('error');
+        return;
+      }
+
+      pendingDeductUid = uid;
+      feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-800 block';
+      feedback.textContent = `${match.card.name || 'Cardholder'} has ₱${balance.toFixed(2)}. Confirm ₱${deductPrice.toFixed(2)} for ${currentProductName} × ${quantity}.`;
+      button.classList.remove('hidden');
+    }
+
+    function confirmPayment() {
+      if (!pendingDeductUid) return;
+      const uid = pendingDeductUid;
+      clearPaymentConfirmation();
+      deductBalance(uid);
     }
 
     async function deductBalance(uid) {
@@ -978,7 +1080,7 @@
       if (balance < deductPrice) {
         playTone('error');
         feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
-        feedback.textContent = `Insufficient funds. Available balance: ₱${card.balance.toFixed(2)}. Required: ₱${deductPrice.toFixed(2)}.`;
+        feedback.textContent = 'Payment stopped: balance is short by ₱' + (deductPrice - balance).toFixed(2) + '.';
         return;
       }
 
@@ -1086,9 +1188,12 @@
 
     document.getElementById('deductCardInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
-        deductBalance(e.target.value);
-        e.target.value = '';
+        e.preventDefault();
+        preparePayment(e.target.value);
       }
+    });
+    document.getElementById('deductCardInput').addEventListener('input', (e) => {
+      if (pendingDeductUid && normalizeUid(e.target.value) !== pendingDeductUid) clearPaymentConfirmation();
     });
 
     document.getElementById('addCardInput').addEventListener('keydown', (e) => {
@@ -1458,7 +1563,7 @@
           tryQuickUnlockByRfid();
         } else if (staffSessionActive && document.getElementById('staffManagerOverlay').classList.contains('hidden')) {
           if (currentMode === 'add') addBalance(uid);
-          else deductBalance(uid);
+          else preparePayment(uid);
         }
         return true;
       };
