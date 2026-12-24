@@ -1159,12 +1159,6 @@
         return;
       }
 
-      if (uid !== verifiedAdminRfidUid || Date.now() - verifiedAdminRfidAt > 15000) {
-        showPinError('Tap an authorized cashier RFID card to unlock the POS.');
-        playTone('error');
-        return;
-      }
-
       try {
         const match = await getAdminRfidRecord(uid);
         if (!match) {
@@ -1173,12 +1167,15 @@
           return;
         }
 
+        // The UID may arrive through the live Firebase bridge or the reader's input field.
+        verifiedAdminRfidUid = uid;
+        verifiedAdminRfidAt = Date.now();
         const adminEmail = (match.record && match.record.email) || CASHIER_EMAIL;
         emailField.value = adminEmail;
         passwordField.value = CASHIER_PASSWORD;
         uidField.value = '';
         hidePinError();
-        unlockCashier({ preventDefault() {} });
+        await unlockCashier({ preventDefault() {} });
         playTone('add');
       } catch (error) {
         console.error('Admin RFID lookup failed:', error);
