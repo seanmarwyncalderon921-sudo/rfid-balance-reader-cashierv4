@@ -406,7 +406,7 @@
         <div id="pinError" class="text-xs text-red-600 font-semibold hidden">Incorrect email or password.</div>
         <input 
           type="text" 
-          id="cashierRfidUid" 
+          id="cashierRfidUid" data-rfid-field="true"
           placeholder="Waiting for cashier RFID tap..." 
           autocomplete="off"
           spellcheck="false"
@@ -874,25 +874,40 @@
       const normalized = normalizeUid(uid);
       if (!normalized) return;
 
-      const targetFields = [
-        document.getElementById('registerUid'),
-        document.getElementById('renameUid'),
-        document.getElementById('removeUid'),
-        document.getElementById('deductCardInput'),
-        document.getElementById('addCardInput')
-      ];
-
       const active = document.activeElement;
-      const sameInput = targetFields.find(field => field && field === active);
+      let field = isRfidField(active) ? active : null;
+      if (!field && !document.getElementById('pinModal').classList.contains('hidden')) field = document.getElementById('cashierRfidUid');
+      if (!field && !document.getElementById('staffManagerOverlay').classList.contains('hidden')) field = document.getElementById('registerUid');
+      if (!field) field = document.getElementById(currentMode === 'add' ? 'addCardInput' : 'deductCardInput');
+      field.value = normalized;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
 
-      if (sameInput) {
-        sameInput.value = normalized;
-        return;
+    function uidLookupKeys(uid) {
+      const keys = [normalizeUid(uid)];
+      const hex = keys[0];
+      if (/^[0-9A-F]+$/.test(hex)) {
+        if (hex.length % 2 === 0) {
+          let reversed = '';
+          for (let i = hex.length - 2; i >= 0; i -= 2) reversed += hex.slice(i, i + 2);
+          if (!keys.includes(reversed)) keys.push(reversed);
+        }
+        try {
+          const decimal = BigInt('0x' + hex).toString(10);
+          if (!keys.includes(decimal)) keys.push(decimal);
+        } catch (_) {}
       }
+      return keys.filter(Boolean);
+    }
 
-      targetFields.forEach(field => {
-        if (field) field.value = normalized;
-      });
+    async function findCardRecord(uid) {
+      const root = firebase.database().ref('padua_rfid_db');
+      for (const key of uidLookupKeys(uid)) {
+        const ref = root.child(key);
+        const snapshot = await ref.once('value');
+        if (snapshot.exists()) return { ref, card: snapshot.val(), key };
+      }
+      return null;
     }
 
     function buildReceipt(type, uid, name, amount, itemName) {
@@ -937,25 +952,37 @@
       }
       applyDetectedUid(uid);
 
-      const cardRef = firebase.database().ref('padua_rfid_db/' + uid);
-      const snap = await cardRef.once('value');
-      let card = snap.val() || { uid: uid, name: 'Cardholder (' + uid + ')', balance: 20.00 };
-
+      const match = await findCardRecord(uid);
       const feedback = document.getElementById('deductFeedback');
       const box = document.getElementById('deductBox');
+      if (!match) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'This RFID ID is not registered. Register the card before using it.';
+        playTone('error');
+        return;
+      }
+      const cardRef = match.ref;
+      const card = match.card;
+      const balance = Number(card.balance ?? 0);
+      if (!Number.isFinite(balance)) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'This card has an invalid stored balance.';
+        return;
+      }
+      card.balance = balance;
 
       box.classList.remove('boom-effect');
       void box.offsetWidth;
       box.classList.add('boom-effect');
 
-      if (card.balance < deductPrice) {
+      if (balance < deductPrice) {
         playTone('error');
         feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
         feedback.textContent = `Insufficient funds. Available balance: ₱${card.balance.toFixed(2)}. Required: ₱${deductPrice.toFixed(2)}.`;
         return;
       }
 
-      card.balance -= deductPrice;
+      card.balance = balance - deductPrice;
       card.balance = Math.round(card.balance * 100) / 100;
       await cardRef.set(card);
 
@@ -975,8 +1002,8 @@
     }
 
     function handleCustomAdd(val) {
-      const num = parseFloat(val);
-      if (!isNaN(num) && num > 0) {
+      const num = Number(val);
+      if (Number.isFinite(num) && num > 0) {
         addValue = num;
         document.getElementById('addDisplay').textContent = num.toFixed(2);
       }
@@ -1000,19 +1027,35 @@
         feedback.textContent = 'RFID card is required before adding balance.';
         return;
       }
+      const amount = Number(document.getElementById('customAddInput').value);
+      const feedback = document.getElementById('addFeedback');
+      if (!Number.isFinite(amount) || amount <= 0) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'Enter a top-up amount greater than zero.';
+        return;
+      }
+      addValue = amount;
       applyDetectedUid(uid);
-
-      const cardRef = firebase.database().ref('padua_rfid_db/' + uid);
-      const snap = await cardRef.once('value');
-      let card = snap.val() || { uid: uid, name: 'Cardholder (' + uid + ')', balance: 0.00 };
-
-      card.balance += addValue;
-      card.balance = Math.round(card.balance * 100) / 100;
+      const match = await findCardRecord(uid);
+      if (!match) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'This RFID ID is not registered. Register the card before adding balance.';
+        playTone('error');
+        return;
+      }
+      const cardRef = match.ref;
+      const card = match.card;
+      const balance = Number(card.balance ?? 0);
+      if (!Number.isFinite(balance)) {
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'This card has an invalid stored balance.';
+        return;
+      }
+      card.balance = Math.round((balance + amount) * 100) / 100;
       await cardRef.set(card);
 
-      await pushCashierTransaction(uid, 'add', addValue);
+      await pushCashierTransaction(uid, 'add', amount);
 
-      const feedback = document.getElementById('addFeedback');
       playTone('add');
       feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-800 block';
       feedback.textContent = `Transaction completed. Added +₱${addValue.toFixed(2)} to ${card.name}. New balance: ₱${card.balance.toFixed(2)}.`;
@@ -1379,8 +1422,85 @@
     }
 
     function restrictPasteToRfidFields() {
-      // Allow paste into RFID fields so users can copy/paste a scanned UID.
-      // We still sanitize the value on input instead of blocking the paste itself.
+      let burst = '';
+      let burstStart = 0;
+      let lastKeyAt = 0;
+      let burstTarget = null;
+      let beforeValue = '';
+      let beforeStart = 0;
+      let beforeEnd = 0;
+      let burstIntervals = [];
+
+      const getScanTarget = () => {
+        const active = document.activeElement;
+        if (isRfidField(active)) return active;
+        if (!document.getElementById('pinModal').classList.contains('hidden')) return document.getElementById('cashierRfidUid');
+        if (!document.getElementById('staffManagerOverlay').classList.contains('hidden')) return document.getElementById('registerUid');
+        return document.getElementById(currentMode === 'add' ? 'addCardInput' : 'deductCardInput');
+      };
+      const resetBurst = () => {
+        burst = '';
+        burstStart = 0;
+        lastKeyAt = 0;
+        burstTarget = null;
+        burstIntervals = [];
+      };
+      const restoreTarget = () => {
+        if (!burstTarget || !('value' in burstTarget)) return;
+        burstTarget.value = beforeValue;
+        try { burstTarget.setSelectionRange(beforeStart, beforeEnd); } catch (_) {}
+      };
+      const routeScan = (raw) => {
+        const uid = normalizeUid(raw);
+        if (!isLikelyRfidValue(uid)) return false;
+        applyDetectedUid(uid);
+        if (!document.getElementById('pinModal').classList.contains('hidden')) {
+          tryQuickUnlockByRfid();
+        } else if (staffSessionActive && document.getElementById('staffManagerOverlay').classList.contains('hidden')) {
+          if (currentMode === 'add') addBalance(uid);
+          else deductBalance(uid);
+        }
+        return true;
+      };
+
+      document.addEventListener('paste', (event) => {
+        const pasted = event.clipboardData && event.clipboardData.getData('text');
+        if (!isLikelyRfidValue(pasted)) return;
+        event.preventDefault();
+        routeScan(pasted);
+      }, true);
+
+      document.addEventListener('keydown', (event) => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.key === 'Shift' || event.key === 'Tab') return;
+        const now = performance.now();
+        if (event.key === 'Enter') {
+          if (burst && isLikelyRfidValue(burst) && burstIntervals.length && burstIntervals.reduce((sum, n) => sum + n, 0) / burstIntervals.length < 90 && now - burstStart < 1800) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            restoreTarget();
+            routeScan(burst);
+          }
+          resetBurst();
+          return;
+        }
+        if (event.key.length !== 1 || !/^[A-Za-z0-9-]$/.test(event.key)) {
+          resetBurst();
+          return;
+        }
+        if (!burst || now - lastKeyAt > 120) {
+          burst = '';
+          burstStart = now;
+          burstTarget = event.target;
+          beforeValue = typeof event.target.value === 'string' ? event.target.value : '';
+          beforeStart = typeof event.target.selectionStart === 'number' ? event.target.selectionStart : beforeValue.length;
+          beforeEnd = typeof event.target.selectionEnd === 'number' ? event.target.selectionEnd : beforeStart;
+          burstIntervals = [];
+        } else {
+          burstIntervals.push(now - lastKeyAt);
+        }
+        burst += event.key;
+        lastKeyAt = now;
+      }, true);
     }
 
     document.addEventListener('contextmenu', (event) => {
