@@ -176,6 +176,23 @@
 
     <!-- ================= DEDUCT SECTION ================= -->
     <div id="sectionDeduct" class="space-y-4">
+      <div id="deductBox" class="border-2 border-paduaYellow bg-amber-50/90 rounded-2xl p-4 text-center shadow-sm">
+        <div class="w-10 h-10 rounded-full bg-paduaBrown text-paduaYellow mx-auto flex items-center justify-center text-lg mb-2 shadow-xs">
+          <i class="ph-bold ph-contactless-payment"></i>
+        </div>
+        <div class="mb-2 text-xs font-extrabold uppercase tracking-wide text-paduaBrown">Tap customer card first</div>
+        <input type="text" id="deductCardInput" data-rfid-field="true" placeholder="Tap or enter customer RFID ID..." class="w-full text-center py-2.5 px-3 text-xs font-mono font-bold rounded-xl border border-amber-300 focus:outline-none focus:ring-2 focus:ring-paduaYellow bg-white text-stone-800" autocomplete="off" />
+        <div id="customerBalancePanel" class="mt-3 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left text-xs text-stone-600">
+          <div id="customerBalanceName" class="font-bold text-paduaBrown">No customer card tapped</div>
+          <div id="customerBalanceValue" class="mt-1">Tap a registered card to load its balance.</div>
+        </div>
+        <div id="deductFeedback" class="mt-2 text-xs font-medium py-1.5 px-3 rounded-lg hidden"></div>
+        <button id="confirmPaymentBtn" type="button" onclick="confirmPayment()" class="hidden mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-white shadow-md transition hover:bg-emerald-800 active:scale-[0.99]">
+          Confirm and continue payment
+        </button>
+      </div>
+
+      <fieldset id="deductOrderArea" disabled class="space-y-4 min-w-0">
       <div class="bg-stone-50 rounded-2xl p-3 border border-stone-200">
         <div class="flex items-center justify-between mb-2">
           <span class="text-[10px] uppercase tracking-[0.2em] text-stone-500 font-bold">Menu Catalog</span>
@@ -252,25 +269,12 @@
         <button type="button" onclick="addCurrentItemToCart()" class="mt-3 w-full rounded-xl border border-paduaBrown bg-amber-50 px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wide text-paduaBrown hover:bg-amber-100">
           <i class="ph-bold ph-plus mr-1"></i>Add item to order
         </button>
-      </div>
-
-      <div id="deductBox" class="border-2 border-paduaYellow bg-amber-50/40 rounded-2xl p-4 text-center transition">
-        <div class="w-10 h-10 rounded-full bg-paduaBrown text-paduaYellow mx-auto flex items-center justify-center text-lg mb-2 shadow-xs">
-          <i class="ph-bold ph-contactless-payment"></i>
-        </div>
-        <input 
-          type="text" 
-          id="deductCardInput" 
-          data-rfid-field="true"
-          placeholder="Tap RFID card to deduct..." 
-          class="w-full text-center py-2 px-3 text-xs font-mono font-bold rounded-xl border border-amber-300 focus:outline-none focus:ring-2 focus:ring-paduaYellow bg-white text-stone-800"
-          autocomplete="off"
-        />
-        <div id="deductFeedback" class="mt-2 text-xs font-medium py-1.5 px-3 rounded-lg hidden"></div>
-        <button id="confirmPaymentBtn" type="button" onclick="confirmPayment()" class="hidden mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-white shadow-md transition hover:bg-emerald-800 active:scale-[0.99]">
-          Confirm and continue payment
+        <button type="button" onclick="reviewPayment()" class="mt-2 w-full rounded-xl bg-paduaBrown px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wide text-paduaYellow hover:bg-paduaBrownDark">
+          Review payment
         </button>
       </div>
+
+      </fieldset>
     </div>
 
     <!-- ================= ADD BALANCE SECTION ================= -->
@@ -545,6 +549,9 @@
           <td class="px-2 py-2 font-mono text-right font-bold text-paduaBrown">₱${Number(card.balance || 0).toFixed(2)}</td>
         </tr>
       `).join('');
+      if (activeCustomer && db[activeCustomer.key]) {
+        setCustomerCardState({ ...activeCustomer, card: db[activeCustomer.key] });
+      }
     });
 
     let staffSessionActive = false;
@@ -684,6 +691,65 @@
     let quantity = 1;
     let pendingDeductUid = '';
     let cartItems = [];
+    let activeCustomer = null;
+
+    function setCustomerCardState(customer) {
+      activeCustomer = customer;
+      const orderArea = document.getElementById('deductOrderArea');
+      const name = document.getElementById('customerBalanceName');
+      const balance = document.getElementById('customerBalanceValue');
+      if (!orderArea || !name || !balance) return;
+      orderArea.disabled = !customer;
+      if (customer) {
+        name.textContent = customer.card.name || 'Unnamed cardholder';
+        balance.textContent = 'Available balance: ₱' + Number(customer.card.balance || 0).toFixed(2);
+      } else {
+        name.textContent = 'No customer card tapped';
+        balance.textContent = 'Tap a registered card to load its balance.';
+      }
+    }
+
+    async function selectCustomerCard(uid) {
+      uid = normalizeUid(uid);
+      if (!uid) return;
+      const feedback = document.getElementById('deductFeedback');
+      clearPaymentConfirmation();
+      const isDifferentCustomer = activeCustomer && activeCustomer.uid !== uid;
+      if (isDifferentCustomer) resetDeductSelection();
+      setCustomerCardState(null);
+      applyDetectedUid(uid);
+      document.getElementById('customerBalanceName').textContent = 'Reading card…';
+      document.getElementById('customerBalanceValue').textContent = 'Loading current balance.';
+
+      const match = await findCardRecord(uid);
+      if (!match) {
+        document.getElementById('customerBalanceName').textContent = 'Card not registered';
+        document.getElementById('customerBalanceValue').textContent = 'Register this RFID card before starting an order.';
+        feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-red-100 text-red-700 block';
+        feedback.textContent = 'No registered card was found for this RFID ID.';
+        playTone('error');
+        return;
+      }
+      const cardBalance = Number(match.card.balance ?? 0);
+      if (!Number.isFinite(cardBalance)) {
+        document.getElementById('customerBalanceName').textContent = match.card.name || 'Cardholder';
+        document.getElementById('customerBalanceValue').textContent = 'This card has an invalid stored balance.';
+        return;
+      }
+      match.card.balance = cardBalance;
+      setCustomerCardState({ uid, key: match.key, ref: match.ref, card: match.card });
+      feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-800 block';
+      feedback.textContent = 'Card ready. Choose items, then review the payment.';
+      playTone('add');
+    }
+
+    function reviewPayment() {
+      if (!activeCustomer) {
+        document.getElementById('deductFeedback').textContent = 'Tap the customer card first.';
+        return;
+      }
+      preparePayment(activeCustomer.uid);
+    }
 
     function clearPaymentConfirmation() {
       pendingDeductUid = '';
@@ -1113,6 +1179,7 @@
       }
 
       pendingDeductUid = uid;
+      setCustomerCardState({ uid, key: match.key, ref: match.ref, card: { ...match.card, balance } });
       feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-800 block';
       feedback.textContent = `${match.card.name || 'Cardholder'} has ₱${balance.toFixed(2)}. Confirm ₱${deductPrice.toFixed(2)} for ${getOrderSummary()}.`;
       button.classList.remove('hidden');
@@ -1179,11 +1246,13 @@
 
       await pushCashierTransaction(uid, 'deduct', deductPrice);
 
+      setCustomerCardState(null);
+      document.getElementById('deductCardInput').value = '';
+      resetDeductSelection();
       playTone('boom');
       feedback.className = 'mt-2 text-xs font-semibold py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-800 block';
       feedback.textContent = `Transaction completed. Deducted ₱${deductPrice.toFixed(2)} from ${card.name}. Remaining balance: ₱${card.balance.toFixed(2)}.`;
       buildReceipt('deduct', uid, card.name, deductPrice, orderSummary);
-      resetDeductSelection();
     }
 
     function setAddValue(val) {
@@ -1279,11 +1348,17 @@
     document.getElementById('deductCardInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        preparePayment(e.target.value);
+        selectCustomerCard(e.target.value);
       }
     });
     document.getElementById('deductCardInput').addEventListener('input', (e) => {
-      if (pendingDeductUid && normalizeUid(e.target.value) !== pendingDeductUid) clearPaymentConfirmation();
+      const typedUid = normalizeUid(e.target.value);
+      if (activeCustomer && typedUid !== activeCustomer.uid) {
+        setCustomerCardState(null);
+        resetDeductSelection();
+      } else if (pendingDeductUid && typedUid !== pendingDeductUid) {
+        clearPaymentConfirmation();
+      }
     });
 
     document.getElementById('addCardInput').addEventListener('keydown', (e) => {
@@ -1653,7 +1728,7 @@
           tryQuickUnlockByRfid();
         } else if (staffSessionActive && document.getElementById('staffManagerOverlay').classList.contains('hidden')) {
           if (currentMode === 'add') addBalance(uid);
-          else preparePayment(uid);
+          else selectCustomerCard(uid);
         }
         return true;
       };
